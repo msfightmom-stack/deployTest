@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>사용자 정보 검색 🔍</title>
+    <!-- Supabase JS Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #333;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+
+        .container:hover {
+            transform: translateY(-5px);
+        }
+
+        h1 {
+            margin-top: 0;
+            color: #2d3748;
+            font-size: 24px;
+            font-weight: 800;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 25px;
+            margin-top: 30px;
+        }
+
+        input {
+            padding: 15px;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            outline: none;
+            font-family: 'Inter', sans-serif;
+        }
+
+        input:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2);
+        }
+
+        button {
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(118, 75, 162, 0.3);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(118, 75, 162, 0.4);
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        .result-card {
+            display: none;
+            margin-top: 20px;
+            padding: 20px;
+            background: #f7fafc;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            animation: fadeIn 0.4s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .result-item {
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .result-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .label {
+            font-size: 12px;
+            color: #718096;
+            text-transform: uppercase;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .value {
+            font-size: 18px;
+            color: #1a202c;
+            font-weight: 600;
+        }
+
+        .error-msg {
+            color: #e53e3e;
+            font-weight: 600;
+            margin-top: 15px;
+            display: none;
+            animation: fadeIn 0.3s ease forwards;
+        }
+
+        .loading {
+            display: none;
+            margin-top: 20px;
+            color: #667eea;
+            font-weight: 600;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <h1>사용자 데이터 검색</h1>
+
+        <div class="input-group">
+            <input type="number" id="userId" placeholder="번호(ID)를 입력하세요... 예) 1" min="1">
+            <button id="searchBtn">검색하기</button>
+        </div>
+
+        <div class="loading" id="loading">데이터를 조회하는 중...</div>
+        <div class="error-msg" id="errorMsg"></div>
+
+        <div class="result-card" id="resultCard">
+            <div class="result-item">
+                <span class="label">이름</span>
+                <span class="value" id="userName">-</span>
+            </div>
+            <div class="result-item">
+                <span class="label">전화번호</span>
+                <span class="value" id="userPhone">-</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Supabase 접속 정보
+        const SUPABASE_URL = 'https://nnetlcvwrrhyvopdbadq.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5uZXRsY3Z3cnJoeXZvcGRiYWRxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE5MzkxOTcsImV4cCI6MjA4NzUxNTE5N30.GgrX-Uv1F_EGpsT0GBfAH12Iakclu-xEj8IAI0Qo4aE';
+
+        // 클라이언트 초기화
+        const supabaseOptions = {
+            global: {
+                fetch: (...args) => fetch(...args),
+            },
+        };
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, supabaseOptions);
+
+        // DOM 요소 참조
+        const searchBtn = document.getElementById('searchBtn');
+        const userIdInput = document.getElementById('userId');
+        const resultCard = document.getElementById('resultCard');
+        const userNameEl = document.getElementById('userName');
+        const userPhoneEl = document.getElementById('userPhone');
+        const errorMsgEl = document.getElementById('errorMsg');
+        const loadingEl = document.getElementById('loading');
+
+        // 이벤트 리스너
+        searchBtn.addEventListener('click', searchUser);
+        userIdInput.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                searchUser();
+            }
+        });
+
+        async function searchUser() {
+            const id = userIdInput.value.trim();
+
+            // 상태 초기화
+            errorMsgEl.style.display = 'none';
+            resultCard.style.display = 'none';
+
+            if (!id) {
+                showError('번호(ID)를 입력해주세요.');
+                return;
+            }
+
+            loadingEl.style.display = 'block';
+
+            try {
+                // users1 테이블에서 id로 데이터 조회
+                const { data, error } = await supabase
+                    .from('users1')
+                    .select('name, phone_number')
+                    .eq('id', id)
+                    .single();
+
+                loadingEl.style.display = 'none';
+
+                if (error) {
+                    if (error.code === 'PGRST116') {
+                        showError('해당 번호의 사용자를 찾을 수 없습니다.');
+                    } else {
+                        showError('데이터베이스 오류: ' + error.message);
+                    }
+                    return;
+                }
+
+                if (data) {
+                    userNameEl.textContent = data.name;
+                    userPhoneEl.textContent = data.phone_number || '전화번호 없음';
+                    resultCard.style.display = 'block';
+                }
+            } catch (err) {
+                loadingEl.style.display = 'none';
+                showError('네트워크 오류가 발생했습니다.');
+                console.error(err);
+            }
+        }
+
+        function showError(message) {
+            errorMsgEl.textContent = message;
+            errorMsgEl.style.display = 'block';
+        }
+    </script>
+
+</body>
+
+</html>
